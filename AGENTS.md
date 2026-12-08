@@ -137,6 +137,23 @@ silently resolving something new.
 
 CI (`.github/workflows/ci.yml`) runs `bun run checks` and `bun run build` on
 every pull request. Third-party actions are pinned to commit SHAs with the
-version in a trailing comment; Dependabot tracks the `bun` ecosystem, not `npm`,
-because npm-ecosystem PRs would update `package.json` without `bun.lock` and fail
-the frozen install.
+version in a trailing comment.
+
+## Dependency updates
+
+Renovate opens the update PRs (`renovate.json`). It is self-hosted and runs from
+the Renovate workflow in infrafc (see infrafc `docs/github/renovate.md`). New
+updates open on Monday mornings, three days after release:
+
+- Non-major JavaScript updates come as one weekly PR; lockfile maintenance (a
+  fresh `bun.lock`) on the first of the month.
+- Majors, and the Solana, Anchor and Squads packages, wait for approval on the
+  Dependency Dashboard issue.
+- The Bun version lives in two places, `packageManager` in `package.json` and
+  the `bun-version` default in `.github/actions/setup-node/action.yml`. Renovate
+  moves both in one PR; change both by hand too.
+- `typescript` is held below 7 (see Landmines), and Node at 24: `.nvmrc`, the
+  CI `node-version` default, `engines.node` and `@types/node` move together by hand.
+
+Every merge deploys, so a Renovate PR is a production change: check its Vercel
+preview before merging.
