@@ -6,14 +6,16 @@ import { createBurnProposal } from "@/lib/admin/createBurnProposal";
 import { fetchBotBalances } from "@/lib/admin/fetchBotBalances";
 import { adminConfig } from "@/lib/admin/config";
 import type { TokenDelta } from "@/lib/admin/fetchDeltas";
-import type { GlobalStateV2 } from "@/lib/admin/fetchGlobalState";
+import type { PendingAirdrop } from "@/lib/admin/pendingAirdrop";
 
 interface ProposalPanelProps {
   deltas: TokenDelta[] | null;
-  globalState: GlobalStateV2 | null;
+  pending: PendingAirdrop | null;
 }
 
-export function ProposalPanel({ deltas, globalState }: ProposalPanelProps) {
+const ONE_TOKEN = 1_000_000_000n;
+
+export function ProposalPanel({ deltas, pending }: ProposalPanelProps) {
   const wallet = useWallet();
   const [loading, setLoading] = useState<"mint" | "burn" | null>(null);
   const [result, setResult] = useState<string | null>(null);
@@ -25,7 +27,7 @@ export function ProposalPanel({ deltas, globalState }: ProposalPanelProps) {
   // transient RPC error cannot silently turn a pending proposal into a no-op.
   useEffect(() => {
     const botAddress = adminConfig.botAddress;
-    if (!deltas || !globalState || !botAddress) return;
+    if (!deltas || !pending || !botAddress) return;
 
     let cancelled = false;
 
@@ -33,22 +35,21 @@ export function ProposalPanel({ deltas, globalState }: ProposalPanelProps) {
       .then((balances) => {
         if (cancelled) return;
 
-        const airdropped: Record<string, bigint> = {
-          XNM: globalState.xnmAirdropped,
-          XBLK: globalState.xblkAirdropped,
-          XUNI: globalState.xuniAirdropped,
-        };
+        // Per-wallet pending amounts, the same sum the bot checks its balance
+        // against (see pendingAirdrop.ts).
+        const pendingByToken: Partial<Record<string, bigint>> = pending.byToken;
 
         const newAmounts: Record<string, string> = {};
         for (const d of deltas) {
-          const air = airdropped[d.name];
-          if (air === undefined) continue;
-          const pendingAirdrop = d.eligible - air;
+          const pendingAirdrop = pendingByToken[d.name];
+          if (pendingAirdrop === undefined) continue;
           const botBal = balances.find((b) => b.name === d.name);
           if (!botBal) continue;
           const shortfall = botBal.balance - pendingAirdrop;
           const mintAmount = shortfall < 0n ? -shortfall : 0n;
-          newAmounts[d.name] = (mintAmount / 1_000_000_000n).toString();
+          // Round up to whole tokens: flooring leaves the bot a fraction short,
+          // and the bot refuses a run that is short by any amount.
+          newAmounts[d.name] = ((mintAmount + ONE_TOKEN - 1n) / ONE_TOKEN).toString();
         }
         setAmounts(newAmounts);
       })
@@ -59,7 +60,7 @@ export function ProposalPanel({ deltas, globalState }: ProposalPanelProps) {
     return () => {
       cancelled = true;
     };
-  }, [deltas, globalState]);
+  }, [deltas, pending]);
 
   const syncSupply = useCallback(() => {
     if (!deltas) return;
