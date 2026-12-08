@@ -1,0 +1,81 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+  "timezone": "America/Los_Angeles",
+  "schedule": ["before 9am on monday"],
+  "labels": ["dependencies"],
+  "reviewers": ["copilot-pull-request-reviewer[bot]"],
+  "prConcurrentLimit": 10,
+  "prHourlyLimit": 0,
+  "minimumReleaseAge": "3 days",
+  "minimumReleaseAgeBehaviour": "timestamp-optional",
+  "internalChecksFilter": "strict",
+  "major": {
+    "dependencyDashboardApproval": true
+  },
+  "enabledManagers": ["bun", "github-actions", "custom.regex"],
+  "customManagers": [
+    {
+      "description": "The Bun version CI installs, the default of the setup-node action. It moves with packageManager in package.json (the bun group below).",
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.github/actions/setup-node/action\\.yml$/"],
+      "matchStrings": [
+        "bun-version:\\s*\\n(?:\\s+[a-z]+:.*\\n)*?\\s+default: \"(?<currentValue>[^\"]+)\""
+      ],
+      "depNameTemplate": "bun",
+      "datasourceTemplate": "npm"
+    }
+  ],
+  "bun": {
+    "lockFileMaintenance": {
+      "enabled": true,
+      "schedule": ["before 9am on the first day of the month"]
+    }
+  },
+  "prBodyNotes": [
+    "Merging deploys explorer.xenblocks.io: Vercel builds production from every merge to main. Check this PR's Vercel preview first."
+  ],
+  "packageRules": [
+    {
+      "description": "Renovate cannot read locked versions from bun.lock, so it skips updates inside the current range. Bump the range instead. Revisit when renovatebot/renovate#47856 is released.",
+      "matchManagers": ["bun"],
+      "rangeStrategy": "bump"
+    },
+    {
+      "description": "Non-major JavaScript updates in one PR.",
+      "matchManagers": ["bun"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "javascript dependencies"
+    },
+    {
+      "description": "GitHub Actions: all non-major pin updates in one PR.",
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["minor", "patch", "digest", "pin", "pinDigest"],
+      "groupName": "github actions"
+    },
+    {
+      "description": "The Bun version in package.json and in CI moves in one PR. Bun 1.4 and later write bun.lock format v2, which Vercel must read too: check the Vercel preview.",
+      "matchDepNames": ["bun"],
+      "groupName": "bun"
+    },
+    {
+      "description": "Anchor, Solana and Squads packages move in their own group, which waits for approval on the Dependency Dashboard. Without the group they would hold back the weekly JavaScript group.",
+      "matchPackageNames": ["@coral-xyz/anchor", "/^@anchor-lang//", "/^@solana//", "/^@sqds//"],
+      "groupName": "solana and anchor",
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "typescript stays on 6: it provides the module API for typescript-eslint, which throws on TypeScript 7. TypeScript 7 is @typescript/native. See AGENTS.md.",
+      "matchPackageNames": ["typescript"],
+      "allowedVersions": "<7"
+    },
+    {
+      "description": "Node stays on 24, the major in .nvmrc and in the CI node-version default, which Renovate does not manage. Move all four (those two, engines.node and @types/node) together by hand.",
+      "matchPackageNames": ["node", "@types/node"],
+      "allowedVersions": "<25"
+    }
+  ],
+  "vulnerabilityAlerts": {
+    "rangeStrategy": "bump"
+  }
+}
