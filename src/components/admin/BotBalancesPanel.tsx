@@ -1,15 +1,14 @@
 import { useState, useEffect } from "react";
 import { fetchBotBalances, type BotBalance } from "@/lib/admin/fetchBotBalances";
 import { adminConfig } from "@/lib/admin/config";
-import type { TokenDelta } from "@/lib/admin/fetchDeltas";
-import type { GlobalStateV2 } from "@/lib/admin/fetchGlobalState";
+import type { PendingAirdrop } from "@/lib/admin/pendingAirdrop";
 
 interface BotBalancesPanelProps {
-  deltas: TokenDelta[] | null;
-  globalState: GlobalStateV2 | null;
+  pending: PendingAirdrop | null;
+  pendingError: string | null;
 }
 
-export function BotBalancesPanel({ deltas, globalState }: BotBalancesPanelProps) {
+export function BotBalancesPanel({ pending, pendingError }: BotBalancesPanelProps) {
   const botAddress = adminConfig.botAddress;
 
   const [balances, setBalances] = useState<BotBalance[] | null>(null);
@@ -56,20 +55,10 @@ export function BotBalancesPanel({ deltas, globalState }: BotBalancesPanelProps)
     return `${prefix}${whole}`;
   };
 
-  // Airdrop delta = API Total - Airdropped (what still needs to be sent)
-  const airdropDeltaByToken: Record<string, bigint> = {};
-  if (deltas && globalState) {
-    const airdropped: Record<string, bigint> = {
-      XNM: globalState.xnmAirdropped,
-      XBLK: globalState.xblkAirdropped,
-      XUNI: globalState.xuniAirdropped,
-    };
-    for (const d of deltas) {
-      if (airdropped[d.name] !== undefined) {
-        airdropDeltaByToken[d.name] = d.eligible - airdropped[d.name];
-      }
-    }
-  }
+  // What the bot's next run would send: the sum of each wallet's own positive
+  // delta. Not (eligible total - airdropped total), which lets wallets paid past
+  // their API total cancel out what others are owed, and hides real shortfalls.
+  const airdropDeltaByToken: Partial<Record<string, bigint>> = pending?.byToken ?? {};
 
   return (
     <div className="card bg-base-200">
@@ -89,6 +78,11 @@ export function BotBalancesPanel({ deltas, globalState }: BotBalancesPanelProps)
             <span>{error}</span>
           </div>
         )}
+        {pendingError && (
+          <div className="alert alert-error text-sm">
+            <span>Pending airdrop unavailable: {pendingError}</span>
+          </div>
+        )}
 
         <div className="overflow-x-auto">
           <table className="table table-sm">
@@ -96,7 +90,14 @@ export function BotBalancesPanel({ deltas, globalState }: BotBalancesPanelProps)
               <tr className="text-base-content/60">
                 <th>Token</th>
                 <th className="text-right">Balance</th>
-                <th className="text-right">Pending Airdrop</th>
+                <th className="text-right">
+                  Pending Airdrop
+                  {pending && (
+                    <span className="block font-normal text-base-content/40">
+                      {pending.recipients} wallets
+                    </span>
+                  )}
+                </th>
                 <th className="text-right">Shortfall</th>
               </tr>
             </thead>
